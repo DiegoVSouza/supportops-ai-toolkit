@@ -50,7 +50,10 @@ SAFE_REASON = re.compile(r"[a-z_]{1,64}")
 
 def use_campaign(campaign: str) -> None:
     """Select an explicitly known development campaign; never enable it at the account boundary."""
-    if campaign not in {"p02-dev-v1", "p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke"}:
+    if campaign not in {
+        "p02-dev-v1", "p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke",
+        "p02-dev-v5-invoice-missing",
+    }:
         raise ValueError("unknown development campaign")
     global CAMPAIGN
     CAMPAIGN = campaign
@@ -64,7 +67,7 @@ TRIAL_CAPS = {"requests": 1, "input_tokens": 4096, "output_tokens": 512, "estima
 
 
 def campaign_caps() -> dict[str, Any]:
-    attempt_limit = 4 if CAMPAIGN == "p02-dev-v4-smoke" else TRIAL_CALLS
+    attempt_limit = 1 if CAMPAIGN == "p02-dev-v5-invoice-missing" else (4 if CAMPAIGN == "p02-dev-v4-smoke" else TRIAL_CALLS)
     return {
         "requests": attempt_limit,
         "input_tokens": attempt_limit * TRIAL_CAPS["input_tokens"],
@@ -133,13 +136,16 @@ def root_files() -> tuple[str, ...]:
         return ROOT_FILES[:-1] + (".planning/llm-live-readiness/phases/065-p02-candidate-v3/AUTHORIZATION.json",)
     if CAMPAIGN == "p02-dev-v4-smoke":
         return ROOT_FILES[:-1] + (".planning/llm-live-readiness/phases/066-p02-development-smoke/AUTHORIZATION.json",)
+    if CAMPAIGN == "p02-dev-v5-invoice-missing":
+        return ROOT_FILES[:-1] + (".planning/llm-live-readiness/phases/070-p02-invoice-missing-confirmation/AUTHORIZATION.json",)
     return ROOT_FILES
 
 
 def candidate_preflight(account: Any, *, freezing: bool) -> dict[str, int]:
     """Check committed authority and cumulative history without contacting the provider."""
     campaign_limit = account._p02_campaigns().get(CAMPAIGN)
-    if campaign_limit != (4 if CAMPAIGN == "p02-dev-v4-smoke" else 24):
+    expected_limit = 1 if CAMPAIGN == "p02-dev-v5-invoice-missing" else (4 if CAMPAIGN == "p02-dev-v4-smoke" else 24)
+    if campaign_limit != expected_limit:
         raise ExecutionBlocked("candidate_authorization_missing")
     rows = account._history()
     if any(row["event"] == "reserved" for row in rows):
@@ -150,7 +156,7 @@ def candidate_preflight(account: Any, *, freezing: bool) -> dict[str, int]:
         raise ExecutionBlocked("candidate_already_started")
     if any(row["event"] == "completed" and row["status"] != "ok" for row in current):
         raise ExecutionBlocked("candidate_stopped_requires_review")
-    cumulative_limit = 76 if CAMPAIGN == "p02-dev-v4-smoke" else 72
+    cumulative_limit = 77 if CAMPAIGN == "p02-dev-v5-invoice-missing" else (76 if CAMPAIGN == "p02-dev-v4-smoke" else 72)
     if len(dev) + (campaign_limit if freezing else 0) > cumulative_limit:
         raise ExecutionBlocked("development_capacity_insufficient")
     return {"development_used": len(dev), "candidate_used": len(current)}
@@ -189,8 +195,18 @@ def ordered_cases(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return pilot + [c for c in dev if c["id"] not in set(PILOT_IDS)]
 
 
+def scoped_cases(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return only the authorized case for the one-call invoice confirmation campaign."""
+    if CAMPAIGN != "p02-dev-v5-invoice-missing":
+        return ordered_cases(cases)
+    matches = [case for case in cases if case["id"] == "invoice_missing-01" and case["split"] == "development"]
+    if len(matches) != 1:
+        raise ExecutionBlocked("invoice_confirmation_case_missing")
+    return matches
+
+
 def freeze(project: Path, lab: Path, out_dir: Path, cases_path: Path, cases: list[dict[str, Any]]) -> dict[str, Any]:
-    sealed = CAMPAIGN in {"p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke"}
+    sealed = CAMPAIGN in {"p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke", "p02-dev-v5-invoice-missing"}
     if sealed and (out_dir / "manifest.json").exists():
         raise ExecutionBlocked("manifest_already_exists")
     if sealed and any((out_dir / name).exists() for name in ("ledger.sqlite", "trials.jsonl", "stop.json")):
@@ -200,8 +216,8 @@ def freeze(project: Path, lab: Path, out_dir: Path, cases_path: Path, cases: lis
         "candidate": git(project, "rev-parse", "HEAD"),
         "fingerprint": fingerprint(project, lab),
         "dataset_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
-        "case_order": [c["id"] for c in ordered_cases(cases)],
-        "pilot_case_ids": list(PILOT_IDS),
+        "case_order": [c["id"] for c in scoped_cases(cases)],
+        "pilot_case_ids": [] if CAMPAIGN == "p02-dev-v5-invoice-missing" else list(PILOT_IDS),
         "model": MODEL,
         "frozen_at": utc_now(),
         "split": "development",
@@ -227,7 +243,7 @@ def validate_manifest(project: Path, lab: Path, out_dir: Path, cases_path: Path,
         manifest.get("campaign") != CAMPAIGN
         or manifest.get("fingerprint") != fingerprint(project, lab)
         or manifest.get("dataset_sha256") != hashlib.sha256(cases_path.read_bytes()).hexdigest()
-        or manifest.get("case_order") != [c["id"] for c in ordered_cases(cases)]
+        or manifest.get("case_order") != [c["id"] for c in scoped_cases(cases)]
     ):
         raise ExecutionBlocked("manifest_mismatch")
     candidate = manifest.get("candidate")
@@ -412,6 +428,8 @@ def execute_campaign(
     """Run up to `max_trials` unfinished trials in order; stop on the first infrastructure problem."""
     if max_trials < 1:
         raise ExecutionBlocked("max_trials_required")
+    if CAMPAIGN == "p02-dev-v5-invoice-missing" and max_trials != 1:
+        raise ExecutionBlocked("invoice_confirmation_trial_limit_exceeded")
     if CAMPAIGN == "p02-dev-v4-smoke" and max_trials > 4:
         raise ExecutionBlocked("smoke_trial_limit_exceeded")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -424,7 +442,7 @@ def execute_campaign(
     reserved = {row["case_id"] for row in events if row["event"] == "reserved"}
     if reserved - completed:
         raise ExecutionBlocked("uncertain_trial_requires_review")
-    queue = [c for c in ordered_cases(cases) if c["id"] not in completed]
+    queue = [c for c in scoped_cases(cases) if c["id"] not in completed]
     ran = 0
     with lock if lock is not None else nullcontext():
         for case in queue[:max_trials]:
@@ -460,7 +478,7 @@ def execute_campaign(
             latency = result.get("latency_ms")
             append_jsonl(out_dir / "trials.jsonl", {
                 "campaign": CAMPAIGN, "case_id": case["id"], "family": case["family"], "language": case["language"],
-                "trial": 1, "pilot": case["id"] in PILOT_IDS, "provenance": provenance,
+                "trial": 1, "pilot": CAMPAIGN != "p02-dev-v5-invoice-missing" and case["id"] in PILOT_IDS, "provenance": provenance,
                 "pass": not errors, "errors": errors, "observation": observation, "provider_calls": usage["calls"],
                 "input_tokens": usage["input_tokens"], "output_tokens": usage["output_tokens"],
                 "estimated_cost_usd": str(cost), "latency_ms": latency if isinstance(latency, (int, float)) else None,

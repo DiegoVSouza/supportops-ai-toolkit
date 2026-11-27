@@ -1,0 +1,1 @@
+command=uv run --with pytest python -m pytest tests/test_campaign_execution.py -q; exit_code=0; output=13 passed in 3.07s

@@ -85,6 +85,20 @@ class ExecutionTests(unittest.TestCase):
         with self.assertRaisesRegex(ex.ExecutionBlocked, "smoke_trial_limit_exceeded"):
             self.run_campaign(session, 5)
 
+    def test_v5_invoice_confirmation_is_one_trial_for_the_named_case_only(self) -> None:
+        prior = ex.CAMPAIGN
+        ex.use_campaign("p02-dev-v5-invoice-missing")
+        self.addCleanup(setattr, ex, "CAMPAIGN", prior)
+        self.assertEqual(ex.campaign_caps()["requests"], 1)
+        session = oracle()
+        with self.assertRaisesRegex(ex.ExecutionBlocked, "invoice_confirmation_trial_limit_exceeded"):
+            self.run_campaign(session, 2)
+        self.assertEqual(self.run_campaign(session, 1), {"ran": 1, "remaining": 0})
+        self.assertEqual(session.calls, {"invoice_missing-01": 1})
+        self.assertEqual([row["case_id"] for row in self.trials()], ["invoice_missing-01"])
+        self.assertEqual(self.run_campaign(session, 1), {"ran": 0, "remaining": 0})
+        self.assertEqual(session.calls, {"invoice_missing-01": 1})
+
     def test_full_fixture_run_passes_every_case_and_stays_content_free(self) -> None:
         session = oracle()
         progress = self.run_campaign(session, 100)

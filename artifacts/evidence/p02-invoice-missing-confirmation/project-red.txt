@@ -1,0 +1,1 @@
+command=uv run --with pytest python -m pytest tests/test_campaign_execution.py -q; exit_code=1; output=1 failed, 12 passed; runner rejected the unregistered v5 campaign before exact-case selection

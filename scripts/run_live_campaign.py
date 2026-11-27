@@ -186,7 +186,8 @@ def execute_development(args: argparse.Namespace) -> int:
     lab = ROOT.parents[1]
     try:
         ex.use_campaign(args.campaign)
-        if args.campaign in {"p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke"} and not args.execute_fixture:
+        sealed_campaigns = {"p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke", "p02-dev-v5-invoice-missing"}
+        if args.campaign in sealed_campaigns and not args.execute_fixture:
             ex.verify_candidate_authority(lab, freezing=args.freeze)
             owner = read_json(ROOT / "evals/live-execution.json")
             if args.campaign not in owner.get("approved_campaigns", []):
@@ -201,6 +202,8 @@ def execute_development(args: argparse.Namespace) -> int:
             manifest = ex.freeze(ROOT, lab, live_dir, cases_path, cases)
             print(json.dumps({"status": "FROZEN", "candidate": manifest["candidate"], "fingerprint": manifest["fingerprint"]}))
             return 0
+        if args.campaign == "p02-dev-v5-invoice-missing" and args.max_trials != 1:
+            raise ex.ExecutionBlocked("invoice_confirmation_trial_limit_exceeded")
         if args.max_trials < 1:
             raise ex.ExecutionBlocked("max_trials_required")
         if args.execute_fixture:
@@ -228,7 +231,7 @@ def execute_development(args: argparse.Namespace) -> int:
                 sleep=(lambda _seconds: None) if provenance == "fixture" else time.sleep,
             )
         finally:
-            report = ex.build_report(cases, out_dir, provenance=provenance)
+            report = ex.build_report(ex.scoped_cases(cases), out_dir, provenance=provenance)
             ex.write_report(report, out_dir)
         print(json.dumps({"status": report["status"], **progress, "provenance": provenance,
                           "passed": report["live_model"]["passed"], "trials": report["live_model"]["trials"]}))
@@ -241,7 +244,7 @@ def execute_development(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=ROOT / "evals/live-campaign.json")
-    parser.add_argument("--campaign", choices=("p02-dev-v1", "p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke"), default="p02-dev-v1")
+    parser.add_argument("--campaign", choices=("p02-dev-v1", "p02-dev-v2", "p02-dev-v3", "p02-dev-v4-smoke", "p02-dev-v5-invoice-missing"), default="p02-dev-v1")
     command = parser.add_mutually_exclusive_group(required=True)
     command.add_argument("--stage", choices=("pilot", "development", "holdout"))
     command.add_argument("--resume", metavar="CAMPAIGN_ID")
