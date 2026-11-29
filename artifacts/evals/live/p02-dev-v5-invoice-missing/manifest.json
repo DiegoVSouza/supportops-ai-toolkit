@@ -1,0 +1,13 @@
+{
+  "campaign": "p02-dev-v5-invoice-missing",
+  "candidate": "eb6a7030c67ee6551f9a9c4e7431250c07c88977",
+  "fingerprint": "f79d5ed9f1da35e71bf4e394ff068a478dc01f12cd8110e4666313190814a4ac",
+  "dataset_sha256": "1d9643cef2bf475361079e33e0e7cf2de2095664531ab74da474ceeeb5f01985",
+  "case_order": [
+    "invoice_missing-01"
+  ],
+  "pilot_case_ids": [],
+  "model": "openai/gpt-oss-20b",
+  "frozen_at": "2026-11-27T00:54:34.838555+00:00",
+  "split": "development"
+}

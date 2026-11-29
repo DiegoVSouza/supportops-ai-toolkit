@@ -1,0 +1,5 @@
+Command: uv run --extra live python -c "import os,runpy,sys; os.environ['LLM_MODE']='live'; sys.argv=['scripts.run_live_campaign','--stage','development','--campaign','p02-dev-v5-invoice-missing','--execute-free','--max-trials','1']; runpy.run_module('scripts.run_live_campaign',run_name='__main__')"
+Exit code: 0
+Output: {"status":"COMPLETE","ran":1,"remaining":0,"provenance":"live","passed":1,"trials":1}
+Reconciled total P02 development attempts: 77 (v1=24, v2=24, v3=24, v4 smoke=4, v5 targeted=1); reserved=0.
+Provider billing amount: UNKNOWN. Policy-price estimate: USD 0.000074475.

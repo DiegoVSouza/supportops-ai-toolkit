@@ -1,6 +1,6 @@
 # Plan
 
-Allowed write paths: `scripts/campaign_execution.py`, `scripts/run_live_campaign.py`, `evals/live-execution.json`, `tests/test_campaign_execution.py`, `.planning/phases/068-invoice-missing-confirmation/**`, and new output under `artifacts/evals/live/p02-dev-v5-invoice-missing/`.
+Allowed write paths: `scripts/campaign_execution.py`, `scripts/run_live_campaign.py`, `evals/live-execution.json`, `tests/test_campaign_execution.py`, `.planning/phases/068-invoice-missing-confirmation/**`, `docs/harness/failures.md`, and new output under `artifacts/evals/live/p02-dev-v5-invoice-missing/`.
 
 Forbidden: historical reports/ledgers, datasets, holdout, other cases, retries, and unrelated changes.
 

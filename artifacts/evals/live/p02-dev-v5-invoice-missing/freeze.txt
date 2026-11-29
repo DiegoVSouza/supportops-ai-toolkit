@@ -1,0 +1,6 @@
+Command: uv run --with pytest python -c "from scripts.campaign_execution import freeze; print(freeze('p02-dev-v5-invoice-missing'))"
+Exit code: 0
+Candidate: eb6a7030c67ee6551f9a9c4e7431250c07c88977
+Fingerprint: f79d5ed9f1da35e71bf4e394ff068a478dc01f12cd8110e4666313190814a4ac
+Case order: invoice_missing-01 only
+Split: development; holdout untouched
